@@ -6,7 +6,7 @@
 <meta name="mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="theme-color" content="#111111"/>
-<title>FG Conexiones v131</title>
+<title>FG Conexiones v132</title>
 <style>
 :root{
   --bg:#f0f6ff;
@@ -381,7 +381,7 @@ tr:hover td{background:rgba(255,255,255,.02)}
       <p class="err-msg" id="l-err"></p>
       <button class="btn btn-dark btn-full" style="margin-top:.75rem" onclick="doLogin()"><span class="spinner" id="l-spin" style="display:none"></span>Ingresar</button>
     </div>
-    <div class="login-ver">FG Conexiones · v131</div>
+    <div class="login-ver">FG Conexiones · v132</div>
   </div>
 </div>
 
@@ -399,7 +399,7 @@ tr:hover td{background:rgba(255,255,255,.02)}
   <div class="sb-footer">
     <div class="sb-user" id="sb-nombre">—</div>
     <div class="sb-user-rol" id="sb-rol">—</div>
-    <div class="sb-ver">v131</div>
+    <div class="sb-ver">v132</div>
     <button class="sb-logout" onclick="logout()">Cerrar sesión</button>
   </div>
 </aside>
@@ -413,7 +413,7 @@ tr:hover td{background:rgba(255,255,255,.02)}
       <span></span><span></span><span></span>
     </button>
     <div id="mobile-title">FG Conexiones</div>
-    <div id="mobile-ver">v131</div>
+    <div id="mobile-ver">v132</div>
   </div>
 
   <!-- Page area - all content goes here -->
@@ -782,7 +782,7 @@ tr:hover td{background:rgba(255,255,255,.02)}
       <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
         <span style="font-size:12px;font-weight:700;color:#5a7a9a;flex-shrink:0">Período:</span>
         <div class="nav" style="margin:0;flex-wrap:wrap;gap:6px">
-          <div class="ntab active" id="rk-tab-hist" onclick="setRankPeriodo('historico',this)">Histórico</div>
+          <div class="ntab active" id="rk-tab-hist" onclick="setRankPeriodo('historico',this)">Año en curso</div>
           <div class="ntab" id="rk-tab-mes" onclick="setRankPeriodo('mes',this)">Este mes</div>
           <div class="ntab" id="rk-tab-sem" onclick="setRankPeriodo('semana',this)">Esta semana</div>
           <div class="ntab" id="rk-tab-rango" onclick="setRankPeriodo('rango',this)">Rango</div>
@@ -1140,6 +1140,12 @@ function calcEquiv(tid,cant){
   return t.resta?-(cant/t.divisor)*t.unidades:(cant/t.divisor)*t.unidades;
 }
 function esDiaEsp(fecha){return diasEsp[fecha]||(feriadosAR[fecha]?{tipo:'feriado',descripcion:feriadosAR[fecha],auto:true}:null);}
+// v132 — EL RANKING ES POR AÑO (pedido de Gastón): el 1 de enero vuelve a cero y empieza a
+//   contar para las vacaciones de invierno. No se borra nada: los registros quedan todos en la
+//   base y el ranking de un año anterior se puede ver con la pestaña "Rango". La DEUDA no se
+//   toca: si alguien debe instalaciones, las sigue debiendo cruzando el año.
+function anioRanking(){ return new Date().getFullYear(); }
+function inicioCicloRanking(){ return anioRanking()+'-01-01'; }
 // v127 — REGLA DE GASTÓN (01-08): la LICENCIA cuenta 5 equiv por DÍA HÁBIL (lun-sáb; el domingo
 //   no, no es día de meta), SUMADA a lo realmente trabajado — mismo criterio que el certificado.
 //   La semana ENTERA de licencia (6 días hábiles) da 30, igual que antes. VACACIONES no cambia
@@ -1826,7 +1832,7 @@ async function renderTecRanking(){
   document.getElementById('t-rank-ind').innerHTML='<div class="loading"><span class="spinner"></span></div>';
   const hoy=fmtD(new Date());
   // v131 — en paralelo: el ranking y la deuda de cada uno (columna "Debe")
-  const [rk, deudas] = await Promise.all([ buildRankings('2026-01-01',hoy,true), deudasPorTecnico() ]);
+  const [rk, deudas] = await Promise.all([ buildRankings(inicioCicloRanking(),hoy,true), deudasPorTecnico() ]);
   document.getElementById('t-rank-cuad').innerHTML=buildRankHTML(rk.rankCuad,'cuad');
   document.getElementById('t-rank-ind').innerHTML=buildRankHTML(rk.rankInd,'ind',{yo:CU.tecnico_ref||null, deudas:deudas});
 }
@@ -1851,7 +1857,7 @@ async function renderAdmRanking(){
   // Calcular rango de fechas según periodo seleccionado
   let desde=null, hasta=null, usarHistorico=false;
   const hoy=fmtD(new Date());
-  if(_rankPeriodo==='historico'){ usarHistorico=true; desde='2026-01-01'; hasta=hoy; }
+  if(_rankPeriodo==='historico'){ usarHistorico=true; desde=inicioCicloRanking(); hasta=hoy; }
   else if(_rankPeriodo==='mes'){
     const mes=document.getElementById('rk-mes-sel')?.value||'2026-03';
     const [y,mo]=mes.split('-');
@@ -1888,7 +1894,7 @@ async function renderAdmRanking(){
       <div>${rankCuad.map((r,i)=>`
         <div style="display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid rgba(0,0,0,.06)">
           <div style="width:10px;height:10px;border-radius:50%;background:${clrs[i]||'#94a3b8'};flex-shrink:0"></div>
-          <div style="flex:1;font-size:13px;font-weight:${i<3?700:500};color:${i<3?'#0f172a':'#334155'}">${medals[i]||''}${medals[i]?' ':''}${r.nombre}</div>
+          <div style="flex:1;min-width:0"><div style="font-size:13px;font-weight:${i<3?700:500};color:${i<3?'#0f172a':'#334155'}">${medals[i]||''}${medals[i]?' ':''}${r.nombre}</div><div>${_rkPuestos(r)}</div></div>
           <div style="font-size:14px;font-weight:800;color:#1e293b">${r.total.toFixed(1)}</div>
           <div style="font-size:10px;color:#64748b;width:46px;text-align:right">${_rkDesvio(r.total,total,rankCuad.length)}</div>
         </div>`).join('')}
@@ -1928,7 +1934,7 @@ async function renderAdmRanking(){
 }
 
 async function buildRankings(desde, hasta, usarHistorico){
-  desde = desde||'2026-01-01'; hasta = hasta||fmtD(new Date());
+  desde = desde||inicioCicloRanking(); hasta = hasta||fmtD(new Date());
   const metaRk=parseInt(CONFIG.meta_semanal||30);
   // v130 — ahora trae TODOS los días especiales (antes solo licencia): el ranking tiene que
   //   contar feriados, certificados y vacaciones igual que la deuda y los pagos.
@@ -1944,7 +1950,7 @@ async function buildRankings(desde, hasta, usarHistorico){
   //   ricardo_gustavo +27,0). Esos técnicos cobraban esa semana dos veces y subían en el ranking
   //   sin haber trabajado de más. Cuando se usa el histórico, el detalle arranca en marzo.
   if(usarHistorico){
-    const _ini='2026-03-01';
+    const _ini=parseInt(String(desde).slice(0,4),10)+'-03-01';
     regs=regs.filter(r=>r.fecha>=_ini);
     esps=esps.filter(d=>d.fecha>=_ini);
   }
@@ -1957,7 +1963,12 @@ async function buildRankings(desde, hasta, usarHistorico){
     totInd[t]={nombre:t,cuad:c?c.nombre:'—',total:0};
   });
   // Histórico ene/feb: solo "-2026" (el "-2025" está duplicado). Individual POR NOMBRE.
-  hist.filter(h=>String(h.periodo).endsWith('-2026')).forEach(h=>{
+  // v132 — el año sale del RANGO pedido, no del reloj: si no, al mirar un ciclo distinto
+  //   (o el 1 de enero próximo) seguía sumando el histórico del año viejo y arrancaba en 250
+  //   en vez de 0.
+  const _anioCiclo=parseInt(String(desde).slice(0,4),10);
+  const _sufAnio='-'+_anioCiclo;
+  hist.filter(h=>String(h.periodo).endsWith(_sufAnio)).forEach(h=>{
     const v=parseFloat(h.total_equiv);
     if(totInd[h.tecnico_nombre])totInd[h.tecnico_nombre].total+=v;   // v131 — la cuadrilla se arma al final, desde sus integrantes
   });
@@ -2010,10 +2021,18 @@ async function buildRankings(desde, hasta, usarHistorico){
   //   Resultado: Gaspar-Gustavo (los que mas deben) aparecian 6° y "Pablo Garay - Gerardo"
   //   ultimo. Ahora cada cuadrilla vale el PROMEDIO POR TECNICO de sus integrantes de hoy, que
   //   es comparable entre si y coherente con el ranking individual.
+  // v132 — cada cuadrilla lleva el PUESTO INDIVIDUAL de sus integrantes. Pedido de Gastón: el
+  //   promedio solo no alcanza para decidir, porque esconde que adentro de una misma cuadrilla
+  //   uno puede estar 3° y el otro 10° (caso Pablo Garay + Gerardo). Viendo los dos puestos se
+  //   puede evaluar mover gente antes de repartir las vacaciones.
+  const _posInd={};
+  Object.keys(totInd).map(k=>totInd[k]).sort((a,b)=>b.total-a.total).forEach((r,i)=>{ _posInd[r.nombre]=i+1; });
   CUADRILLAS.forEach(c=>{
     const miembros=[c.tec1,c.tec2].filter(Boolean).filter(t=>totInd[t]);
     const suma=miembros.reduce((a,t)=>a+totInd[t].total,0);
-    totCuad[c.id]={nombre:c.nombre, total: miembros.length?suma/miembros.length:0, miembros:miembros.length};
+    totCuad[c.id]={nombre:c.nombre, total: miembros.length?suma/miembros.length:0, miembros:miembros.length,
+      puestos: miembros.map(t=>({nombre:t, pos:_posInd[t], total:totInd[t].total}))
+                       .sort((a,b)=>a.pos-b.pos)};
   });
   return{rankCuad:Object.values(totCuad).sort((a,b)=>b.total-a.total),rankInd:Object.values(totInd).sort((a,b)=>b.total-a.total)};
 }
@@ -2022,6 +2041,16 @@ async function buildRankings(desde, hasta, usarHistorico){
 //   buscarse entre 13 nombres) · opts.deudas = mapa nombre→instalaciones que debe, para que
 //   producción y deuda se vean juntas y no parezca que una pantalla contradice a la otra.
 //   Sin template literals anidados a propósito (rompen el login).
+// v132 — "Pablo Garay 3° · Gerardo 10°" debajo del nombre de la cuadrilla. Si los puestos están
+//   lejos (6 o más), se marca en naranja: ahí conviene mirar si hay que mover gente.
+function _rkPuestos(r){
+  if(!r.puestos||!r.puestos.length) return '';
+  const txt=r.puestos.map(function(p){ return p.nombre+' '+p.pos+'°'; }).join(' · ');
+  const brecha=r.puestos.length>1?(r.puestos[r.puestos.length-1].pos-r.puestos[0].pos):0;
+  const col=brecha>=6?'#c2410c':'#64748b';
+  const av=brecha>=6?' ⚠':'';
+  return '<span style="font-size:10px;color:'+col+'">'+txt+av+'</span>';
+}
 // v131 — cuánto se aparta una cuadrilla del promedio general (el % viejo era "parte del total",
 //   que con promedios por técnico ya no significaba nada).
 function _rkDesvio(v,total,n){
@@ -2055,7 +2084,9 @@ function buildRankHTML(data,tipo,opts){
     const mio=(yo&&r.nombre===yo);
     h+='<tr'+(mio?' style="background:rgba(37,99,235,.10)"':'')+'>';
     h+='<td>'+(medals[i]||(i+1))+'</td>';
-    h+='<td style="font-weight:'+(mio?'800':'500')+'">'+r.nombre+(mio?' <span style="font-size:10px;color:#2563eb;font-weight:700">(vos)</span>':'')+'</td>';
+    h+='<td style="font-weight:'+(mio?'800':'500')+'">'+r.nombre+(mio?' <span style="font-size:10px;color:#2563eb;font-weight:700">(vos)</span>':'');
+    if(tipo==='cuad'){ const pu=_rkPuestos(r); if(pu) h+='<br>'+pu; }
+    h+='</td>';
     if(tipo==='ind') h+='<td style="font-size:11px;color:#6b7280">'+r.cuad+'</td>';
     h+='<td style="text-align:right;font-weight:700">'+r.total.toFixed(1)+'</td>';
     if(colD){
