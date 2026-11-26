@@ -6,7 +6,7 @@
 <meta name="mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="theme-color" content="#111111"/>
-<title>FG Conexiones v130</title>
+<title>FG Conexiones v131</title>
 <style>
 :root{
   --bg:#f0f6ff;
@@ -381,7 +381,7 @@ tr:hover td{background:rgba(255,255,255,.02)}
       <p class="err-msg" id="l-err"></p>
       <button class="btn btn-dark btn-full" style="margin-top:.75rem" onclick="doLogin()"><span class="spinner" id="l-spin" style="display:none"></span>Ingresar</button>
     </div>
-    <div class="login-ver">FG Conexiones · v130</div>
+    <div class="login-ver">FG Conexiones · v131</div>
   </div>
 </div>
 
@@ -399,7 +399,7 @@ tr:hover td{background:rgba(255,255,255,.02)}
   <div class="sb-footer">
     <div class="sb-user" id="sb-nombre">—</div>
     <div class="sb-user-rol" id="sb-rol">—</div>
-    <div class="sb-ver">v130</div>
+    <div class="sb-ver">v131</div>
     <button class="sb-logout" onclick="logout()">Cerrar sesión</button>
   </div>
 </aside>
@@ -413,7 +413,7 @@ tr:hover td{background:rgba(255,255,255,.02)}
       <span></span><span></span><span></span>
     </button>
     <div id="mobile-title">FG Conexiones</div>
-    <div id="mobile-ver">v130</div>
+    <div id="mobile-ver">v131</div>
   </div>
 
   <!-- Page area - all content goes here -->
@@ -470,7 +470,7 @@ tr:hover td{background:rgba(255,255,255,.02)}
   </div>
   <div id="tt-ranking" style="display:none">
     <div class="card"><div class="card-title">Ranking individual (por técnico)</div><div id="t-rank-ind"><div class="loading"><span class="spinner"></span></div></div></div>
-    <div class="card"><div class="card-title">Ranking por cuadrilla</div><div id="t-rank-cuad"><div class="loading"><span class="spinner"></span></div></div></div>
+    <div class="card"><div class="card-title">Ranking por cuadrilla</div><div class="card-sub" style="font-size:11px;color:#64748b;margin:-4px 0 8px">Promedio por técnico, con la gente que tiene hoy cada cuadrilla.</div><div id="t-rank-cuad"><div class="loading"><span class="spinner"></span></div></div></div>
     <p style="font-size:12px;color:#6b7280;text-align:center;margin-top:8px">Más instalaciones equiv. = elegís primero las vacaciones. El día que saliste solo cuenta doble, igual que para la deuda.</p>
   </div>
   <div id="tt-adelantos" style="display:none">
@@ -805,7 +805,7 @@ tr:hover td{background:rgba(255,255,255,.02)}
       </div>
     </div>
     <div class="card"><div class="card-title">Ranking individual (por técnico)</div><div id="adm-rank-ind"><div class="loading"><span class="spinner"></span></div></div></div>
-    <div class="card"><div class="card-title">Ranking por cuadrilla</div><div class="card-sub" style="font-size:11px;color:#64748b;margin:-4px 0 8px">Referencial — las cuadrillas cambian de integrantes.</div><div id="adm-rank-cuad"><div class="loading"><span class="spinner"></span></div></div></div>
+    <div class="card"><div class="card-title">Ranking por cuadrilla</div><div class="card-sub" style="font-size:11px;color:#64748b;margin:-4px 0 8px">Promedio por técnico, con la gente que tiene hoy cada cuadrilla.</div><div id="adm-rank-cuad"><div class="loading"><span class="spinner"></span></div></div></div>
   </div>
 
   <!-- COMBUSTIBLE -->
@@ -1825,9 +1825,10 @@ async function renderTecRanking(){
   document.getElementById('t-rank-cuad').innerHTML='<div class="loading"><span class="spinner"></span></div>';
   document.getElementById('t-rank-ind').innerHTML='<div class="loading"><span class="spinner"></span></div>';
   const hoy=fmtD(new Date());
-  const{rankCuad,rankInd}=await buildRankings('2026-01-01',hoy,true);
-  document.getElementById('t-rank-cuad').innerHTML=buildRankHTML(rankCuad,'cuad');
-  document.getElementById('t-rank-ind').innerHTML=buildRankHTML(rankInd,'ind');
+  // v131 — en paralelo: el ranking y la deuda de cada uno (columna "Debe")
+  const [rk, deudas] = await Promise.all([ buildRankings('2026-01-01',hoy,true), deudasPorTecnico() ]);
+  document.getElementById('t-rank-cuad').innerHTML=buildRankHTML(rk.rankCuad,'cuad');
+  document.getElementById('t-rank-ind').innerHTML=buildRankHTML(rk.rankInd,'ind',{yo:CU.tecnico_ref||null, deudas:deudas});
 }
 
 var _rankPeriodo = 'historico';
@@ -1863,7 +1864,12 @@ async function renderAdmRanking(){
     hasta=document.getElementById('rk-hasta')?.value||hoy;
   }
 
-  const {rankCuad, rankInd} = await buildRankings(desde, hasta, usarHistorico);
+  // v131 — la deuda solo se muestra en el período HISTÓRICO: es un acumulado total y no
+  //   corresponde a un mes o una semana sueltos.
+  const [{rankCuad, rankInd}, deudas] = await Promise.all([
+    buildRankings(desde, hasta, usarHistorico),
+    (_rankPeriodo==='historico') ? deudasPorTecnico() : Promise.resolve(null)
+  ]);
   const total=rankCuad.reduce((s,c)=>s+c.total,0);
   const clrs=['#3b82f6','#10b981','#f59e0b','#8b5cf6','#ef4444','#06b6d4','#ec4899'];
   const medals=['🥇','🥈','🥉'];
@@ -1874,9 +1880,9 @@ async function renderAdmRanking(){
       <div style="position:relative;width:200px;height:200px;flex-shrink:0">
         <canvas id="rank-chart-cuad" width="200" height="200"></canvas>
         <div style="position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);text-align:center;pointer-events:none">
-          <div style="font-size:11px;color:#64748b;font-weight:600;text-transform:uppercase;letter-spacing:.05em">Total</div>
-          <div style="font-size:22px;font-weight:900;color:#1e293b;letter-spacing:-.5px">${total.toFixed(0)}</div>
-          <div style="font-size:10px;color:#64748b">equiv.</div>
+          <div style="font-size:11px;color:#64748b;font-weight:600;text-transform:uppercase;letter-spacing:.05em">Promedio</div>
+          <div style="font-size:22px;font-weight:900;color:#1e293b;letter-spacing:-.5px">${rankCuad.length?(total/rankCuad.length).toFixed(0):'0'}</div>
+          <div style="font-size:10px;color:#64748b">equiv. x técnico</div>
         </div>
       </div>
       <div>${rankCuad.map((r,i)=>`
@@ -1884,7 +1890,7 @@ async function renderAdmRanking(){
           <div style="width:10px;height:10px;border-radius:50%;background:${clrs[i]||'#94a3b8'};flex-shrink:0"></div>
           <div style="flex:1;font-size:13px;font-weight:${i<3?700:500};color:${i<3?'#0f172a':'#334155'}">${medals[i]||''}${medals[i]?' ':''}${r.nombre}</div>
           <div style="font-size:14px;font-weight:800;color:#1e293b">${r.total.toFixed(1)}</div>
-          <div style="font-size:10px;color:#64748b;width:32px;text-align:right">${total>0?(r.total/total*100).toFixed(0)+'%':''}</div>
+          <div style="font-size:10px;color:#64748b;width:46px;text-align:right">${_rkDesvio(r.total,total,rankCuad.length)}</div>
         </div>`).join('')}
       </div>
     </div>`;
@@ -1903,8 +1909,9 @@ async function renderAdmRanking(){
         <div style="height:100%;border-radius:99px;background:${i===0?'linear-gradient(90deg,#f59e0b,#fbbf24)':i<3?'linear-gradient(90deg,#3b82f6,#60a5fa)':'linear-gradient(90deg,#475569,#64748b)'};width:${(r.total/maxInd*100).toFixed(0)}%;transition:width .7s ease"></div>
       </div>
       <div style="font-size:14px;font-weight:800;color:#1e293b;width:50px;text-align:right">${r.total.toFixed(1)}</div>
+      ${_rkDeudaCell(deudas,r.nombre)}
     </div>`).join('')}
-    <p style="font-size:11px;color:#64748b;text-align:center;margin-top:1rem">Más equiv. = elegís primero las vacaciones. El día que salió solo cuenta doble, igual que para la deuda.</p>
+    <p style="font-size:11px;color:#64748b;text-align:center;margin-top:1rem">Más equiv. = elegís primero las vacaciones. El día que salió solo cuenta doble, igual que para la deuda.<br>La columna <b>Debe</b> no tiene por qué seguir el mismo orden: ya le descuenta los extras que cobró.</p>
   </div>`;
   if(ri)ri.innerHTML=indHtml;
 
@@ -1952,8 +1959,7 @@ async function buildRankings(desde, hasta, usarHistorico){
   // Histórico ene/feb: solo "-2026" (el "-2025" está duplicado). Individual POR NOMBRE.
   hist.filter(h=>String(h.periodo).endsWith('-2026')).forEach(h=>{
     const v=parseFloat(h.total_equiv);
-    if(totCuad[h.cuadrilla_id])totCuad[h.cuadrilla_id].total+=v;
-    if(totInd[h.tecnico_nombre])totInd[h.tecnico_nombre].total+=v;
+    if(totInd[h.tecnico_nombre])totInd[h.tecnico_nombre].total+=v;   // v131 — la cuadrilla se arma al final, desde sus integrantes
   });
   // ═══ v130 — EL RANKING INDIVIDUAL USA EL MISMO MOTOR QUE LA DEUDA ═══════════════════════
   //   Antes el ranking sumaba el trabajo en SOLITARIO x1, cuando la regla del sistema (y la
@@ -1968,7 +1974,6 @@ async function buildRankings(desde, hasta, usarHistorico){
   const putSem=(tec,f)=>{ const s=getLunesDesd(f); const m=semTec[tec]||(semTec[tec]={}); return m[s]||(m[s]={pareja:0,solo:0}); };
   regs.forEach(reg=>{
     let eq=0;(reg.registro_tareas||[]).forEach(rt=>eq+=calcEquiv(rt.tipo_tarea_id,rt.cantidad));
-    if(totCuad[reg.cuadrilla_id])totCuad[reg.cuadrilla_id].total+=eq;
     if(reg.solo){
       if(totInd[reg.tecnico_nombre]) putSem(reg.tecnico_nombre,reg.fecha).solo+=eq;
     }else{
@@ -1995,14 +2000,84 @@ async function buildRankings(desde, hasta, usarHistorico){
     let tot=0; Object.keys(semTec[t]).forEach(s=>{ const o=semTec[t][s]; tot+=o.pareja+o.solo*2; });
     totInd[t].total+=tot;
   });
+  // ═══ v131 — LA CUADRILLA SE MIDE POR SU GENTE, NO POR EL ID ═══════════════════════════════
+  //   Antes se sumaba por `cuadrilla_id` y eso no media lo que parecia:
+  //   · el id arrastra equipos de otras epocas (daniel_pablo fue "Daniel y Pablo Garay",
+  //     despues "Pablo Garay solo", y recien desde octubre "Pablo Garay - Gerardo");
+  //   · el trabajo de Gerardo+Pablo Garay se cargo bajo el id `pablo_gerardo` de julio al 29-10
+  //     (36 dias, 188,2 equiv) porque el sistema todavia tenia a Gerardo con Pablo Benitez;
+  //   · una cuadrilla de UNA persona competia contra cuadrillas de dos.
+  //   Resultado: Gaspar-Gustavo (los que mas deben) aparecian 6° y "Pablo Garay - Gerardo"
+  //   ultimo. Ahora cada cuadrilla vale el PROMEDIO POR TECNICO de sus integrantes de hoy, que
+  //   es comparable entre si y coherente con el ranking individual.
+  CUADRILLAS.forEach(c=>{
+    const miembros=[c.tec1,c.tec2].filter(Boolean).filter(t=>totInd[t]);
+    const suma=miembros.reduce((a,t)=>a+totInd[t].total,0);
+    totCuad[c.id]={nombre:c.nombre, total: miembros.length?suma/miembros.length:0, miembros:miembros.length};
+  });
   return{rankCuad:Object.values(totCuad).sort((a,b)=>b.total-a.total),rankInd:Object.values(totInd).sort((a,b)=>b.total-a.total)};
 }
 
-function buildRankHTML(data,tipo){
-  const medals=['🥇','🥈','🥉'];
-  let h=`<table><thead><tr><th>#</th><th>${tipo==='cuad'?'Cuadrilla':'Técnico'}</th>${tipo==='ind'?'<th>Cuadrilla</th>':''}<th style="text-align:right">Total</th></tr></thead><tbody>`;
-  data.forEach((r,i)=>{h+=`<tr><td>${medals[i]||i+1}</td><td>${r.nombre}</td>${tipo==='ind'?`<td style="font-size:11px;color:#6b7280">${r.cuad}</td>`:''}<td style="text-align:right;font-weight:700">${r.total.toFixed(2)}</td></tr>`;});
-  return h+'</tbody></table>';
+// v131 — opts.yo = nombre del técnico que está mirando (su fila se resalta, antes tenía que
+//   buscarse entre 13 nombres) · opts.deudas = mapa nombre→instalaciones que debe, para que
+//   producción y deuda se vean juntas y no parezca que una pantalla contradice a la otra.
+//   Sin template literals anidados a propósito (rompen el login).
+// v131 — cuánto se aparta una cuadrilla del promedio general (el % viejo era "parte del total",
+//   que con promedios por técnico ya no significaba nada).
+function _rkDesvio(v,total,n){
+  if(!(total>0)||!n) return '';
+  const prom=total/n; if(!prom) return '';
+  const d=Math.round((v/prom-1)*100);
+  if(d===0) return 'promedio';
+  return (d>0?'+':'')+d+'%';
+}
+// v131 — celda "Debe" al costado de cada barra del panel del jefe.
+function _rkDeudaCell(deudas,nombre){
+  if(!deudas) return '';
+  const d=deudas[nombre];
+  if(d==null) return '<div style="width:62px;text-align:right;font-size:11px;color:#94a3b8">—</div>';
+  if(d>=-0.01) return '<div style="width:62px;text-align:right;font-size:11px;color:#059669;font-weight:700">al día</div>';
+  return '<div style="width:62px;text-align:right;font-size:11px;color:#dc2626;font-weight:700">debe '+Math.abs(d).toFixed(1)+'</div>';
+}
+function buildRankHTML(data,tipo,opts){
+  opts=opts||{};
+  const yo=opts.yo||null, deudas=opts.deudas||null, medals=['🥇','🥈','🥉'];
+  const colD=(tipo==='ind'&&deudas);
+  // v131 — con la columna "Debe" la tabla no entra en pantalla de celular: se envuelve para
+  //   poder deslizarla de costado en vez de que quede cortada.
+  let h='<div style="overflow-x:auto;-webkit-overflow-scrolling:touch"><table style="min-width:100%">'
+       +'<thead><tr><th>#</th><th>'+(tipo==='cuad'?'Cuadrilla':'Técnico')+'</th>';
+  if(tipo==='ind') h+='<th>Cuadrilla</th>';
+  h+='<th style="text-align:right">Total</th>';
+  if(colD) h+='<th style="text-align:right">Debe</th>';
+  h+='</tr></thead><tbody>';
+  data.forEach(function(r,i){
+    const mio=(yo&&r.nombre===yo);
+    h+='<tr'+(mio?' style="background:rgba(37,99,235,.10)"':'')+'>';
+    h+='<td>'+(medals[i]||(i+1))+'</td>';
+    h+='<td style="font-weight:'+(mio?'800':'500')+'">'+r.nombre+(mio?' <span style="font-size:10px;color:#2563eb;font-weight:700">(vos)</span>':'')+'</td>';
+    if(tipo==='ind') h+='<td style="font-size:11px;color:#6b7280">'+r.cuad+'</td>';
+    h+='<td style="text-align:right;font-weight:700">'+r.total.toFixed(1)+'</td>';
+    if(colD){
+      const d=deudas[r.nombre];
+      let t='<span style="color:#94a3b8">—</span>';
+      if(d!=null) t=(d>=-0.01)?'<span style="color:#059669;font-weight:700">al día</span>'
+                              :'<span style="color:#dc2626;font-weight:700">'+Math.abs(d).toFixed(1)+'</span>';
+      h+='<td style="text-align:right;font-size:12px">'+t+'</td>';
+    }
+    h+='</tr>';
+  });
+  return h+'</tbody></table></div>';
+}
+// v131 — deuda de cada técnico en INSTALACIONES (negativo = debe). Se usa para la columna
+//   "Debe" del ranking. Solo tiene sentido en el período histórico: es un acumulado total.
+async function deudasPorTecnico(){
+  try{
+    const sal=await calcSaldosTodos();
+    const pu=parseInt(CONFIG.precio_instalacion||7000)/2;
+    const out={}; Object.keys(sal).forEach(function(t){ out[t]=sal[t].saldo/pu; });
+    return out;
+  }catch(e){ return null; }
 }
 
 // =============================================
