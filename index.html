@@ -6,7 +6,7 @@
 <meta name="mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="theme-color" content="#111111"/>
-<title>FG Conexiones v132</title>
+<title>FG Conexiones v133</title>
 <style>
 :root{
   --bg:#f0f6ff;
@@ -381,7 +381,7 @@ tr:hover td{background:rgba(255,255,255,.02)}
       <p class="err-msg" id="l-err"></p>
       <button class="btn btn-dark btn-full" style="margin-top:.75rem" onclick="doLogin()"><span class="spinner" id="l-spin" style="display:none"></span>Ingresar</button>
     </div>
-    <div class="login-ver">FG Conexiones · v132</div>
+    <div class="login-ver">FG Conexiones · v133</div>
   </div>
 </div>
 
@@ -399,7 +399,7 @@ tr:hover td{background:rgba(255,255,255,.02)}
   <div class="sb-footer">
     <div class="sb-user" id="sb-nombre">—</div>
     <div class="sb-user-rol" id="sb-rol">—</div>
-    <div class="sb-ver">v132</div>
+    <div class="sb-ver">v133</div>
     <button class="sb-logout" onclick="logout()">Cerrar sesión</button>
   </div>
 </aside>
@@ -413,7 +413,7 @@ tr:hover td{background:rgba(255,255,255,.02)}
       <span></span><span></span><span></span>
     </button>
     <div id="mobile-title">FG Conexiones</div>
-    <div id="mobile-ver">v132</div>
+    <div id="mobile-ver">v133</div>
   </div>
 
   <!-- Page area - all content goes here -->
@@ -469,6 +469,7 @@ tr:hover td{background:rgba(255,255,255,.02)}
     <div id="t-fecha-libre-det"></div>
   </div>
   <div id="tt-ranking" style="display:none">
+    <div id="t-rank-yo"></div>
     <div class="card"><div class="card-title">Ranking individual (por técnico)</div><div id="t-rank-ind"><div class="loading"><span class="spinner"></span></div></div></div>
     <div class="card"><div class="card-title">Ranking por cuadrilla</div><div class="card-sub" style="font-size:11px;color:#64748b;margin:-4px 0 8px">Promedio por técnico, con la gente que tiene hoy cada cuadrilla.</div><div id="t-rank-cuad"><div class="loading"><span class="spinner"></span></div></div></div>
     <p style="font-size:12px;color:#6b7280;text-align:center;margin-top:8px">Más instalaciones equiv. = elegís primero las vacaciones. El día que saliste solo cuenta doble, igual que para la deuda.</p>
@@ -1827,14 +1828,67 @@ async function calcSaldosTodos(){
   return res;
 }
 
+// ═══ v133 — TARJETA "TU PUESTO" EN LA APP DEL TÉCNICO ════════════════════════════════════
+//   Pedido de Gastón: las dudas y los reclamos nacen acá, así que el técnico tiene que poder
+//   contestarse solo tres preguntas sin preguntarle a nadie: en qué puesto está, de dónde sale
+//   su número, y por qué su deuda no sigue el mismo orden que el ranking.
+function tecRankToggle(){
+  const b=document.getElementById('rk-yo-body'), c=document.getElementById('rk-yo-chev');
+  if(!b) return;
+  const abierto=b.style.display!=='none';
+  b.style.display=abierto?'none':'block';
+  if(c) c.style.transform=abierto?'':'rotate(180deg)';
+}
+function buildTecRankYo(rankInd,deudas,yo){
+  if(!yo) return '';
+  let i=-1; for(let k=0;k<rankInd.length;k++){ if(rankInd[k].nombre===yo){ i=k; break; } }
+  if(i<0) return '';
+  const r=rankInd[i], n=rankInd.length, anio=(typeof anioRanking==='function')?anioRanking():'';
+  const arriba=(i>0)?rankInd[i-1]:null;
+  const deuda=deudas?deudas[yo]:null;
+  const nf=function(v){ return v.toLocaleString('es-AR',{minimumFractionDigits:1,maximumFractionDigits:1}); };
+  let h='<div class="card" style="background:linear-gradient(135deg,#eaf4ff,#f7fbff);border:1px solid #bcdcff">';
+  h+='<div style="font-size:11px;font-weight:800;color:#0369a1;text-transform:uppercase;letter-spacing:.06em">Tu puesto para elegir vacaciones</div>';
+  h+='<div style="display:flex;align-items:baseline;gap:10px;margin-top:6px">';
+  h+='<span style="font-size:44px;font-weight:900;color:#0369a1;line-height:1">'+r.pos+'°</span>';
+  h+='<span style="font-size:15px;color:#5a7a9a;font-weight:600">de '+n+'</span>';
+  h+='<span style="margin-left:auto;text-align:right"><span style="font-size:22px;font-weight:900;color:#12324f">'+nf(r.total)+'</span>'
+    +'<div style="font-size:10px;color:#5a7a9a">instalaciones equiv.</div></span></div>';
+  if(arriba){
+    const dif=arriba.total-r.total;
+    h+='<div style="font-size:13px;color:#12324f;margin-top:10px;line-height:1.45">Te faltan <b style="color:#0369a1">'+nf(dif)+'</b> para pasar a <b>'+arriba.nombre+'</b> ('+arriba.pos+'°).</div>';
+  }else{
+    h+='<div style="font-size:13px;color:#15803d;font-weight:700;margin-top:10px">🏆 Estás primero: elegís antes que todos.</div>';
+  }
+  h+='<div style="cursor:pointer;display:flex;align-items:center;gap:6px;padding:7px 10px;border-radius:8px;background:rgba(30,80,160,.06);border:1px solid rgba(30,80,160,.12);margin-top:12px" onclick="tecRankToggle()">';
+  h+='<span style="font-size:12px;font-weight:700;color:#334155">¿DE DÓNDE SALE ESTE NÚMERO?</span>';
+  h+='<span id="rk-yo-chev" style="font-size:11px;color:#5a7a9a;margin-left:auto;transition:transform .2s">▼</span></div>';
+  h+='<div id="rk-yo-body" style="display:none;margin-top:12px;padding-top:12px;border-top:1px solid rgba(30,80,160,.12);font-size:13px;color:#12324f;line-height:1.5">';
+  h+='<div style="display:flex;justify-content:space-between;padding:4px 0"><span>Enero y febrero (de la planilla)</span><b>'+nf(r.hist||0)+'</b></div>';
+  h+='<div style="display:flex;justify-content:space-between;padding:4px 0"><span>Lo que hiciste desde marzo</span><b>'+nf(r.anio||0)+'</b></div>';
+  if((r.solo||0)>0.05){
+    h+='<div style="font-size:11px;color:#5a7a9a;padding:0 0 4px 10px">↳ incluye <b>'+nf((r.solo||0)*2)+'</b> de los días que saliste solo ('+nf(r.solo||0)+' × 2, porque hacés el trabajo de dos)</div>';
+  }
+  h+='<div style="display:flex;justify-content:space-between;padding:7px 0;margin-top:4px;border-top:1px solid rgba(30,80,160,.12);font-weight:800"><span>Total '+anio+'</span><span>'+nf(r.total)+'</span></div>';
+  if(deuda!=null&&deuda<-0.01){
+    h+='<div style="background:#fff8ec;border:1px solid #fcd9a8;border-radius:10px;padding:9px 11px;margin-top:10px;font-size:12px;line-height:1.5">';
+    h+='<b>¿Y por qué debo '+nf(Math.abs(deuda))+' si estoy '+r.pos+'°?</b><br>Son dos cuentas distintas. Este ranking mide <b>todo lo que trabajaste</b>. La deuda mide lo que te falta para la meta de 30 por semana, y además ya le descuenta los extras que cobraste. Por eso no van en el mismo orden.</div>';
+  }
+  h+='<div style="font-size:11px;color:#5a7a9a;margin-top:10px">El ranking arranca de cero cada 1 de enero. Este es el de '+anio+'.</div>';
+  h+='</div></div>';
+  return h;
+}
 async function renderTecRanking(){
   document.getElementById('t-rank-cuad').innerHTML='<div class="loading"><span class="spinner"></span></div>';
   document.getElementById('t-rank-ind').innerHTML='<div class="loading"><span class="spinner"></span></div>';
   const hoy=fmtD(new Date());
   // v131 — en paralelo: el ranking y la deuda de cada uno (columna "Debe")
   const [rk, deudas] = await Promise.all([ buildRankings(inicioCicloRanking(),hoy,true), deudasPorTecnico() ]);
+  const _yo=CU.tecnico_ref||null;
+  const _cy=document.getElementById('t-rank-yo');
+  if(_cy) _cy.innerHTML=buildTecRankYo(rk.rankInd,deudas,_yo);   // v133 — tarjeta "tu puesto"
   document.getElementById('t-rank-cuad').innerHTML=buildRankHTML(rk.rankCuad,'cuad');
-  document.getElementById('t-rank-ind').innerHTML=buildRankHTML(rk.rankInd,'ind',{yo:CU.tecnico_ref||null, deudas:deudas});
+  document.getElementById('t-rank-ind').innerHTML=buildRankHTML(rk.rankInd,'ind',{yo:_yo, deudas:deudas});
 }
 
 var _rankPeriodo = 'historico';
@@ -1960,7 +2014,8 @@ async function buildRankings(desde, hasta, usarHistorico){
   // Ranking individual POR PERSONA (key = nombre del técnico)
   TECS.forEach(t=>{
     const c=CUADRILLAS.find(x=>x.tec1===t||x.tec2===t);
-    totInd[t]={nombre:t,cuad:c?c.nombre:'—',total:0};
+    // v133 — se guarda el DESGLOSE para poder explicarle al técnico de dónde sale su número
+    totInd[t]={nombre:t,cuad:c?c.nombre:'—',total:0,hist:0,anio:0,solo:0};
   });
   // Histórico ene/feb: solo "-2026" (el "-2025" está duplicado). Individual POR NOMBRE.
   // v132 — el año sale del RANGO pedido, no del reloj: si no, al mirar un ciclo distinto
@@ -1970,7 +2025,7 @@ async function buildRankings(desde, hasta, usarHistorico){
   const _sufAnio='-'+_anioCiclo;
   hist.filter(h=>String(h.periodo).endsWith(_sufAnio)).forEach(h=>{
     const v=parseFloat(h.total_equiv);
-    if(totInd[h.tecnico_nombre])totInd[h.tecnico_nombre].total+=v;   // v131 — la cuadrilla se arma al final, desde sus integrantes
+    if(totInd[h.tecnico_nombre]){ totInd[h.tecnico_nombre].total+=v; totInd[h.tecnico_nombre].hist+=v; }   // v131 — la cuadrilla se arma al final, desde sus integrantes
   });
   // ═══ v130 — EL RANKING INDIVIDUAL USA EL MISMO MOTOR QUE LA DEUDA ═══════════════════════
   //   Antes el ranking sumaba el trabajo en SOLITARIO x1, cuando la regla del sistema (y la
@@ -2008,8 +2063,9 @@ async function buildRankings(desde, hasta, usarHistorico){
   });
   Object.keys(semTec).forEach(t=>{
     if(!totInd[t]) return;
-    let tot=0; Object.keys(semTec[t]).forEach(s=>{ const o=semTec[t][s]; tot+=o.pareja+o.solo*2; });
-    totInd[t].total+=tot;
+    let tot=0, sol=0;
+    Object.keys(semTec[t]).forEach(s=>{ const o=semTec[t][s]; tot+=o.pareja+o.solo*2; sol+=o.solo; });
+    totInd[t].total+=tot; totInd[t].anio=tot; totInd[t].solo=sol;
   });
   // ═══ v131 — LA CUADRILLA SE MIDE POR SU GENTE, NO POR EL ID ═══════════════════════════════
   //   Antes se sumaba por `cuadrilla_id` y eso no media lo que parecia:
@@ -2026,7 +2082,7 @@ async function buildRankings(desde, hasta, usarHistorico){
   //   uno puede estar 3° y el otro 10° (caso Pablo Garay + Gerardo). Viendo los dos puestos se
   //   puede evaluar mover gente antes de repartir las vacaciones.
   const _posInd={};
-  Object.keys(totInd).map(k=>totInd[k]).sort((a,b)=>b.total-a.total).forEach((r,i)=>{ _posInd[r.nombre]=i+1; });
+  Object.keys(totInd).map(k=>totInd[k]).sort((a,b)=>b.total-a.total).forEach((r,i)=>{ _posInd[r.nombre]=i+1; r.pos=i+1; });
   CUADRILLAS.forEach(c=>{
     const miembros=[c.tec1,c.tec2].filter(Boolean).filter(t=>totInd[t]);
     const suma=miembros.reduce((a,t)=>a+totInd[t].total,0);
