@@ -6,7 +6,7 @@
 <meta name="mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="theme-color" content="#111111"/>
-<title>FG Conexiones v129</title>
+<title>FG Conexiones v130</title>
 <style>
 :root{
   --bg:#f0f6ff;
@@ -381,7 +381,7 @@ tr:hover td{background:rgba(255,255,255,.02)}
       <p class="err-msg" id="l-err"></p>
       <button class="btn btn-dark btn-full" style="margin-top:.75rem" onclick="doLogin()"><span class="spinner" id="l-spin" style="display:none"></span>Ingresar</button>
     </div>
-    <div class="login-ver">FG Conexiones · v129</div>
+    <div class="login-ver">FG Conexiones · v130</div>
   </div>
 </div>
 
@@ -399,7 +399,7 @@ tr:hover td{background:rgba(255,255,255,.02)}
   <div class="sb-footer">
     <div class="sb-user" id="sb-nombre">—</div>
     <div class="sb-user-rol" id="sb-rol">—</div>
-    <div class="sb-ver">v129</div>
+    <div class="sb-ver">v130</div>
     <button class="sb-logout" onclick="logout()">Cerrar sesión</button>
   </div>
 </aside>
@@ -413,7 +413,7 @@ tr:hover td{background:rgba(255,255,255,.02)}
       <span></span><span></span><span></span>
     </button>
     <div id="mobile-title">FG Conexiones</div>
-    <div id="mobile-ver">v129</div>
+    <div id="mobile-ver">v130</div>
   </div>
 
   <!-- Page area - all content goes here -->
@@ -471,7 +471,7 @@ tr:hover td{background:rgba(255,255,255,.02)}
   <div id="tt-ranking" style="display:none">
     <div class="card"><div class="card-title">Ranking individual (por técnico)</div><div id="t-rank-ind"><div class="loading"><span class="spinner"></span></div></div></div>
     <div class="card"><div class="card-title">Ranking por cuadrilla</div><div id="t-rank-cuad"><div class="loading"><span class="spinner"></span></div></div></div>
-    <p style="font-size:12px;color:#6b7280;text-align:center;margin-top:8px">Más instalaciones equiv. = elegís primero las vacaciones.</p>
+    <p style="font-size:12px;color:#6b7280;text-align:center;margin-top:8px">Más instalaciones equiv. = elegís primero las vacaciones. El día que saliste solo cuenta doble, igual que para la deuda.</p>
   </div>
   <div id="tt-adelantos" style="display:none">
     <div id="t-adelantos-content"><div class="loading"><span class="spinner"></span>Cargando...</div></div>
@@ -1904,7 +1904,7 @@ async function renderAdmRanking(){
       </div>
       <div style="font-size:14px;font-weight:800;color:#1e293b;width:50px;text-align:right">${r.total.toFixed(1)}</div>
     </div>`).join('')}
-    <p style="font-size:11px;color:#64748b;text-align:center;margin-top:1rem">Más equiv. = elegís primero las vacaciones.</p>
+    <p style="font-size:11px;color:#64748b;text-align:center;margin-top:1rem">Más equiv. = elegís primero las vacaciones. El día que salió solo cuenta doble, igual que para la deuda.</p>
   </div>`;
   if(ri)ri.innerHTML=indHtml;
 
@@ -1923,12 +1923,24 @@ async function renderAdmRanking(){
 async function buildRankings(desde, hasta, usarHistorico){
   desde = desde||'2026-01-01'; hasta = hasta||fmtD(new Date());
   const metaRk=parseInt(CONFIG.meta_semanal||30);
+  // v130 — ahora trae TODOS los días especiales (antes solo licencia): el ranking tiene que
+  //   contar feriados, certificados y vacaciones igual que la deuda y los pagos.
   const queries = [
     sbGet('registros','?fecha=gte.'+desde+'&fecha=lte.'+hasta+'&select=cuadrilla_id,fecha,tecnico_nombre,solo,participantes,registro_tareas(tipo_tarea_id,cantidad)'),
-    sbGet('dias_especiales','?tipo=eq.licencia&fecha=gte.'+desde+'&fecha=lte.'+hasta+'&select=fecha,tecnico_nombre')
+    sbGet('dias_especiales','?fecha=gte.'+desde+'&fecha=lte.'+hasta+'&select=fecha,tipo,tecnico_nombre,cuadrilla_id')
   ];
   if(usarHistorico) queries.push(sbGet('historico_totales','?select=*'));
-  const [regs, licencias=[], hist=[]] = await Promise.all(queries);
+  let [regs, esps=[], hist=[]] = await Promise.all(queries);
+  // v130 — NO CONTAR DOS VECES ENERO/FEBRERO. El histórico ene/feb cubre esos meses enteros,
+  //   pero en `registros` quedó cargada además la semana del 2 al 7 de febrero y SOLO para 4 de
+  //   las 7 cuadrillas (pablo_gerardo +31,3 · jorge_gaspar +30,0 · maxi_pocho +27,3 ·
+  //   ricardo_gustavo +27,0). Esos técnicos cobraban esa semana dos veces y subían en el ranking
+  //   sin haber trabajado de más. Cuando se usa el histórico, el detalle arranca en marzo.
+  if(usarHistorico){
+    const _ini='2026-03-01';
+    regs=regs.filter(r=>r.fecha>=_ini);
+    esps=esps.filter(d=>d.fecha>=_ini);
+  }
   const TECS=todosLosTecnicos();
   const totCuad={},totInd={};
   CUADRILLAS.forEach(c=>{ totCuad[c.id]={nombre:c.nombre,total:0}; });
@@ -1943,21 +1955,46 @@ async function buildRankings(desde, hasta, usarHistorico){
     if(totCuad[h.cuadrilla_id])totCuad[h.cuadrilla_id].total+=v;
     if(totInd[h.tecnico_nombre])totInd[h.tecnico_nombre].total+=v;
   });
+  // ═══ v130 — EL RANKING INDIVIDUAL USA EL MISMO MOTOR QUE LA DEUDA ═══════════════════════
+  //   Antes el ranking sumaba el trabajo en SOLITARIO x1, cuando la regla del sistema (y la
+  //   deuda, y los pagos) lo cuentan x2: el que sale sin compañero hace el trabajo de dos.
+  //   Eso hundía a los que más veces salieron solos — Pablo Garay salió solo 18 de 38 semanas,
+  //   tiene el 3er mejor promedio (30,19) y figuraba 12° de 13. Y encima el ranking no sumaba
+  //   feriados ni certificados, así que un técnico podía tener deuda al día y aparecer último.
+  //   Ahora se acumula POR SEMANA igual que calcSaldosTodos: efectivo = pareja + solo*2.
+  //   El ranking de CUADRILLAS sigue en bruto a propósito: ahí no corresponde el x2 (la
+  //   cuadrilla produjo lo que produjo, sin importar si salió uno o salieron dos).
+  const semTec={};
+  const putSem=(tec,f)=>{ const s=getLunesDesd(f); const m=semTec[tec]||(semTec[tec]={}); return m[s]||(m[s]={pareja:0,solo:0}); };
   regs.forEach(reg=>{
     let eq=0;(reg.registro_tareas||[]).forEach(rt=>eq+=calcEquiv(rt.tipo_tarea_id,rt.cantidad));
     if(totCuad[reg.cuadrilla_id])totCuad[reg.cuadrilla_id].total+=eq;
     if(reg.solo){
-      if(totInd[reg.tecnico_nombre])totInd[reg.tecnico_nombre].total+=eq; // solo: solo para ese técnico
+      if(totInd[reg.tecnico_nombre]) putSem(reg.tecnico_nombre,reg.fecha).solo+=eq;
     }else{
       // En pareja: si la carga guardó participantes, va a esos nombres; si no, a quien estaba en esa cuadrilla esa fecha
       const parts=Array.isArray(reg.participantes)&&reg.participantes.length?reg.participantes:null;
-      if(parts){ parts.forEach(t=>{ if(totInd[t]) totInd[t].total+=eq; }); }
-      else { TECS.forEach(t=>{ if(cuadrillaDeTecEn(t,reg.fecha)===reg.cuadrilla_id) totInd[t].total+=eq; }); }
+      if(parts){ parts.forEach(t=>{ if(totInd[t]) putSem(t,reg.fecha).pareja+=eq; }); }
+      else { TECS.forEach(t=>{ if(cuadrillaDeTecEn(t,reg.fecha)===reg.cuadrilla_id) putSem(t,reg.fecha).pareja+=eq; }); }
     }
   });
-  // v127 — Licencia: +5 por DÍA HÁBIL (dom no), SUMADO a lo trabajado. Antes sumaba 30 por semana
-  //   ENCIMA de lo trabajado (acá duplicaba) mientras las otras vistas pisaban a 30 — inconsistente.
-  licencias.forEach(l=>{ const v=eqLicDia(l.fecha); if(v&&totInd[l.tecnico_nombre]) totInd[l.tecnico_nombre].total+=v; });
+  // Días especiales con el MISMO criterio que la deuda (vacaciones pisa la semana a la meta;
+  //   licencia +5 por día hábil; certificado +5; feriado +5 si es global o de su cuadrilla).
+  esps.forEach(d=>{
+    TECS.forEach(t=>{
+      if(!totInd[t]) return;
+      const ce=cuadrillaDeTecEn(t,d.fecha); if(!ce) return;
+      if(d.tipo==='vacaciones'&&d.tecnico_nombre===t) putSem(t,d.fecha).pareja=metaRk;
+      else if(d.tipo==='licencia'&&d.tecnico_nombre===t){ const v=eqLicDia(d.fecha); if(v) putSem(t,d.fecha).pareja+=v; }
+      else if(d.tipo==='certificado'&&d.tecnico_nombre===t) putSem(t,d.fecha).pareja+=5;
+      else if(d.tipo==='feriado'&&(!d.cuadrilla_id||d.cuadrilla_id===ce)) putSem(t,d.fecha).pareja+=5;
+    });
+  });
+  Object.keys(semTec).forEach(t=>{
+    if(!totInd[t]) return;
+    let tot=0; Object.keys(semTec[t]).forEach(s=>{ const o=semTec[t][s]; tot+=o.pareja+o.solo*2; });
+    totInd[t].total+=tot;
+  });
   return{rankCuad:Object.values(totCuad).sort((a,b)=>b.total-a.total),rankInd:Object.values(totInd).sort((a,b)=>b.total-a.total)};
 }
 
