@@ -6,7 +6,7 @@
 <meta name="mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="theme-color" content="#111111"/>
-<title>FG Conexiones v135</title>
+<title>FG Conexiones v136</title>
 <style>
 :root{
   --bg:#f0f6ff;
@@ -381,7 +381,7 @@ tr:hover td{background:rgba(255,255,255,.02)}
       <p class="err-msg" id="l-err"></p>
       <button class="btn btn-dark btn-full" style="margin-top:.75rem" onclick="doLogin()"><span class="spinner" id="l-spin" style="display:none"></span>Ingresar</button>
     </div>
-    <div class="login-ver">FG Conexiones · v135</div>
+    <div class="login-ver">FG Conexiones · v136</div>
   </div>
 </div>
 
@@ -399,7 +399,7 @@ tr:hover td{background:rgba(255,255,255,.02)}
   <div class="sb-footer">
     <div class="sb-user" id="sb-nombre">—</div>
     <div class="sb-user-rol" id="sb-rol">—</div>
-    <div class="sb-ver">v135</div>
+    <div class="sb-ver">v136</div>
     <button class="sb-logout" onclick="logout()">Cerrar sesión</button>
   </div>
 </aside>
@@ -413,7 +413,7 @@ tr:hover td{background:rgba(255,255,255,.02)}
       <span></span><span></span><span></span>
     </button>
     <div id="mobile-title">FG Conexiones</div>
-    <div id="mobile-ver">v135</div>
+    <div id="mobile-ver">v136</div>
   </div>
 
   <!-- Page area - all content goes here -->
@@ -1504,7 +1504,7 @@ async function renderTecSemana(){
         cardDeuda.style.background='#f0faf4';
         cardDeuda.innerHTML=`<div style="display:flex;justify-content:space-between;align-items:center">
           <div><div style="font-size:12px;font-weight:600;color:#5a7a9a;text-transform:uppercase;letter-spacing:.04em">Saldo pendiente</div>
-          <div style="font-size:14px;font-weight:700;color:#16a34a;margin-top:3px">✓ Al día${_spa.ajustado>0?' — incluye ajuste a favor de '+fmtPesos(_spa.ajustado):' — todo cobrado'}</div></div>
+          <div style="font-size:14px;font-weight:700;color:#16a34a;margin-top:3px">✓ Al día${_spa.ajustado>0?'':' — todo cobrado'}</div></div>
           <div style="font-size:28px">✓</div></div>`;
       }else{
         const esNeg=saldoNeto<0;
@@ -1772,7 +1772,7 @@ async function renderTecCobros(){
   let html=`<div class="saldo-box ${saldoCls}">
     <div class="saldo-titulo" style="color:${saldoColor}">${aFav?'Te deben (a cobrar)':esDeuda?'Instalaciones pendientes':'Al día'}</div>
     <div class="saldo-monto" style="color:${saldoColor}">${aFav?fmtPesos(info.saldo):esDeuda?(Math.abs(info.saldo/precioUnit).toFixed(1)+' inst.'):'✓'}</div>
-    <div class="saldo-sub" style="color:${saldoColor}">${aFav?('Ya cobraste: '+fmtPesos(_spc.cobrado)):esDeuda?'Es trabajo que te falta, no plata':(_spc.ajustado>0?('Al día · incluye un ajuste a favor de '+fmtPesos(_spc.ajustado)):'Todo al día')}</div>
+    <div class="saldo-sub" style="color:${saldoColor}">${aFav?('Ya cobraste: '+fmtPesos(_spc.cobrado)):esDeuda?'Es trabajo que te falta, no plata':'Todo al día'}</div>
   </div>`;
   // Detalle por semana
   if(info.detalles&&info.detalles.length){
