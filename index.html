@@ -6,7 +6,7 @@
 <meta name="mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="theme-color" content="#111111"/>
-<title>FG Conexiones v133</title>
+<title>FG Conexiones v134</title>
 <style>
 :root{
   --bg:#f0f6ff;
@@ -381,7 +381,7 @@ tr:hover td{background:rgba(255,255,255,.02)}
       <p class="err-msg" id="l-err"></p>
       <button class="btn btn-dark btn-full" style="margin-top:.75rem" onclick="doLogin()"><span class="spinner" id="l-spin" style="display:none"></span>Ingresar</button>
     </div>
-    <div class="login-ver">FG Conexiones · v133</div>
+    <div class="login-ver">FG Conexiones · v134</div>
   </div>
 </div>
 
@@ -399,7 +399,7 @@ tr:hover td{background:rgba(255,255,255,.02)}
   <div class="sb-footer">
     <div class="sb-user" id="sb-nombre">—</div>
     <div class="sb-user-rol" id="sb-rol">—</div>
-    <div class="sb-ver">v133</div>
+    <div class="sb-ver">v134</div>
     <button class="sb-logout" onclick="logout()">Cerrar sesión</button>
   </div>
 </aside>
@@ -413,7 +413,7 @@ tr:hover td{background:rgba(255,255,255,.02)}
       <span></span><span></span><span></span>
     </button>
     <div id="mobile-title">FG Conexiones</div>
-    <div id="mobile-ver">v133</div>
+    <div id="mobile-ver">v134</div>
   </div>
 
   <!-- Page area - all content goes here -->
@@ -1126,6 +1126,13 @@ const fmtD=d=>d instanceof Date?d.toISOString().slice(0,10):d;
 const fmtL=d=>new Date(d+'T12:00:00').toLocaleDateString('es-AR',{day:'2-digit',month:'2-digit'});
 const fmtFull=d=>new Date(d+'T12:00:00').toLocaleDateString('es-AR',{weekday:'short',day:'2-digit',month:'2-digit'});
 const fmtPesos=n=>'$'+Math.round(n).toLocaleString('es-AR');
+// v134 - AJUSTES A FAVOR. Un registro de `pagos` con monto NEGATIVO es un ajuste:
+//   reconoce trabajo real que no se cargo como instalaciones (ej: fusiones SNAP, armado LCP).
+//   Como saldo = extras - pagado, un "pagado" negativo levanta el saldo.
+//   NO toca el ranking: buildRankings lee registros/dias_especiales/historico_totales, no pagos.
+const esAjuste=p=>parseFloat(p.monto)<0;
+const pagoMontoTxt=p=>{const m=parseFloat(p.monto);return (m<0?'+ ':'- ')+fmtPesos(Math.abs(m));};
+function splitPagos(pagos){let cobrado=0,ajustado=0;(pagos||[]).forEach(p=>{const m=parseFloat(p.monto);if(m<0)ajustado+=-m;else cobrado+=m;});return {cobrado:cobrado,ajustado:ajustado};}
 
 function getLunes(off){
   const h=new Date(),dw=h.getDay(),diff=dw===0?-6:1-dw,l=new Date(h);
@@ -1457,6 +1464,7 @@ async function renderTecSemana(){
       const infoAcum=await calcSaldoTecnico(cuadId,CU.tecnico_ref);
       const precioUnit=parseInt(CONFIG.precio_instalacion||7000)/2;
       const saldoNeto=infoAcum.saldo;
+      const _spa=splitPagos(infoAcum.pagos); // v134
       const equivAcum=saldoNeto/precioUnit;
       // Stat "Saldo acum.": acumulado HASTA la semana que se está mirando (para ver la evolución al navegar)
       let extrasHasta=0;(infoAcum.detalles||[]).forEach(d=>{ if(d.sem<=lunes) extrasHasta=d.acum; });
@@ -1496,7 +1504,7 @@ async function renderTecSemana(){
         cardDeuda.style.background='#f0faf4';
         cardDeuda.innerHTML=`<div style="display:flex;justify-content:space-between;align-items:center">
           <div><div style="font-size:12px;font-weight:600;color:#5a7a9a;text-transform:uppercase;letter-spacing:.04em">Saldo pendiente</div>
-          <div style="font-size:14px;font-weight:700;color:#16a34a;margin-top:3px">✓ Al día — todo cobrado</div></div>
+          <div style="font-size:14px;font-weight:700;color:#16a34a;margin-top:3px">✓ Al día${_spa.ajustado>0?' — incluye ajuste a favor de '+fmtPesos(_spa.ajustado):' — todo cobrado'}</div></div>
           <div style="font-size:28px">✓</div></div>`;
       }else{
         const esNeg=saldoNeto<0;
@@ -1704,30 +1712,43 @@ function buildSaldoDetalle(info, precioUn, metaN){
     </div>`;
     semsHtml+='</div>';
   }
+  const _sp=splitPagos(info.pagos); // v134
   let pagosHtml='';
   if(info.pagos&&info.pagos.length){
-    pagosHtml+=`<div style="margin-bottom:8px">
-      <div style="font-size:11px;font-weight:700;color:#5a7a9a;text-transform:uppercase;letter-spacing:.05em;margin-bottom:6px">💳 Pagos recibidos</div>`;
+    pagosHtml+='<div style="margin-bottom:8px">'
+      +'<div style="font-size:11px;font-weight:700;color:#5a7a9a;text-transform:uppercase;letter-spacing:.05em;margin-bottom:6px">💳 Pagos y ajustes</div>';
     info.pagos.forEach(p=>{
-      pagosHtml+=`<div style="display:flex;justify-content:space-between;align-items:center;padding:6px 10px;border-radius:8px;background:rgba(22,163,74,.06);margin-bottom:3px">
-        <span style="font-size:13px;color:#334155">${fmtFull(p.fecha)}${p.descripcion?' · <span style="color:#64748b">'+p.descripcion+'</span>':''}</span>
-        <span style="font-size:13px;font-weight:700;color:#16a34a">- ${fmtPesos(p.monto)}</span>
-      </div>`;
+      const aj=esAjuste(p);
+      pagosHtml+='<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 10px;border-radius:8px;background:'+(aj?'rgba(124,58,237,.07)':'rgba(22,163,74,.06)')+';margin-bottom:3px">'
+        +'<span style="font-size:13px;color:#334155">'+(aj?'<b style="color:#6d28d9">Ajuste a favor</b> · ':'')+fmtFull(p.fecha)+(p.descripcion?' · <span style="color:#64748b">'+p.descripcion+'</span>':'')+'</span>'
+        +'<span style="font-size:13px;font-weight:700;white-space:nowrap;color:'+(aj?'#6d28d9':'#16a34a')+'">'+pagoMontoTxt(p)+'</span>'
+      +'</div>';
     });
-    pagosHtml+=`<div style="display:flex;justify-content:space-between;align-items:center;padding:7px 10px;border-top:1px solid rgba(30,80,160,.1);margin-top:2px">
-      <span style="font-size:12px;font-weight:700;color:#334155">Total cobrado</span>
-      <span style="font-size:14px;font-weight:800;color:#16a34a">- ${fmtPesos(info.totalPagado)}</span>
-    </div>`;
+    if(_sp.cobrado>0){
+      pagosHtml+='<div style="display:flex;justify-content:space-between;align-items:center;padding:7px 10px;border-top:1px solid rgba(30,80,160,.1);margin-top:2px">'
+        +'<span style="font-size:12px;font-weight:700;color:#334155">Total cobrado</span>'
+        +'<span style="font-size:14px;font-weight:800;color:#16a34a">- '+fmtPesos(_sp.cobrado)+'</span></div>';
+    }
+    if(_sp.ajustado>0){
+      pagosHtml+='<div style="display:flex;justify-content:space-between;align-items:center;padding:7px 10px;border-top:1px solid rgba(124,58,237,.15);margin-top:2px">'
+        +'<span style="font-size:12px;font-weight:700;color:#334155">Ajustes a favor</span>'
+        +'<span style="font-size:14px;font-weight:800;color:#6d28d9">+ '+fmtPesos(_sp.ajustado)+'</span></div>'
+        +'<div style="font-size:11px;color:#6d28d9;padding:4px 10px 0;line-height:1.45">Es trabajo que hiciste y no se había cargado como instalaciones. Se te reconoce acá.</div>';
+    }
     pagosHtml+='</div>';
   }else{
-    pagosHtml=`<div style="font-size:12px;color:#64748b;padding:6px 0">💳 Sin pagos registrados aún.</div>`;
+    pagosHtml='<div style="font-size:12px;color:#64748b;padding:6px 0">💳 Sin pagos registrados aún.</div>';
   }
   let formula;
   if(info.saldo>0.5){
     formula=`<div style="display:flex;justify-content:space-between;align-items:center;padding:8px 12px;border-radius:8px;border:1px dashed rgba(22,163,74,.3);margin-top:6px;background:rgba(22,163,74,.04)">
       <span style="font-size:12px;color:#5a7a9a">A cobrar (te deben)</span>
-      <span style="font-size:14px;font-weight:800;color:#16a34a">${fmtPesos(info.saldo)}${info.totalPagado>0?' · ya cobraste '+fmtPesos(info.totalPagado):''}</span>
+      <span style="font-size:14px;font-weight:800;color:#16a34a">${fmtPesos(info.saldo)}${_sp.cobrado>0?' · ya cobraste '+fmtPesos(_sp.cobrado):''}</span>
     </div>`;
+  }else if(info.saldo>-0.5){ // v134 — saldo en cero: no mostrar "te falta 0.0"
+    formula='<div style="display:flex;justify-content:space-between;align-items:center;padding:8px 12px;border-radius:8px;border:1px dashed rgba(22,163,74,.3);margin-top:6px;background:rgba(22,163,74,.04)">'
+      +'<span style="font-size:12px;color:#5a7a9a">Estado</span>'
+      +'<span style="font-size:14px;font-weight:800;color:#16a34a">\u2713 Al d\u00eda</span></div>';
   }else{
     const instFalta=Math.abs(info.saldo/precioUn);
     formula=`<div style="display:flex;justify-content:space-between;align-items:center;padding:8px 12px;border-radius:8px;border:1px dashed rgba(220,38,38,.25);margin-top:6px;background:rgba(220,38,38,.03)">
@@ -1745,12 +1766,13 @@ async function renderTecCobros(){
   const info=await calcSaldoTecnico(CU.cuadrilla_id,CU.tecnico_ref);
   const precioUnit=parseInt(CONFIG.precio_instalacion||7000)/2;
   const aFav=info.saldo>0.5, esDeuda=info.saldo<-0.5;
+  const _spc=splitPagos(info.pagos); // v134
   const saldoCls=aFav?'saldo-verde':esDeuda?'saldo-rojo':'saldo-cero';
   const saldoColor=aFav?'#1a5c30':esDeuda?'#922b21':'#555';
   let html=`<div class="saldo-box ${saldoCls}">
     <div class="saldo-titulo" style="color:${saldoColor}">${aFav?'Te deben (a cobrar)':esDeuda?'Instalaciones pendientes':'Al día'}</div>
     <div class="saldo-monto" style="color:${saldoColor}">${aFav?fmtPesos(info.saldo):esDeuda?(Math.abs(info.saldo/precioUnit).toFixed(1)+' inst.'):'✓'}</div>
-    <div class="saldo-sub" style="color:${saldoColor}">${aFav?('Ya cobraste: '+fmtPesos(info.totalPagado)):esDeuda?'Es trabajo que te falta, no plata':'Todo al día'}</div>
+    <div class="saldo-sub" style="color:${saldoColor}">${aFav?('Ya cobraste: '+fmtPesos(_spc.cobrado)):esDeuda?'Es trabajo que te falta, no plata':(_spc.ajustado>0?('Al día · incluye un ajuste a favor de '+fmtPesos(_spc.ajustado)):'Todo al día')}</div>
   </div>`;
   // Detalle por semana
   if(info.detalles&&info.detalles.length){
@@ -1771,9 +1793,13 @@ async function renderTecCobros(){
     });
     html+='</div>';
   }
-  html+='<div class="card"><div class="card-title">Historial de pagos</div>';
+  html+='<div class="card"><div class="card-title">Historial de pagos y ajustes</div>';
   if(!info.pagos.length)html+='<p style="font-size:13px;color:#6b7280">Sin pagos registrados aún.</p>';
-  else info.pagos.forEach(p=>{html+=`<div class="pago-item"><div class="pago-monto">- ${fmtPesos(p.monto)}</div><div class="pago-sub">${fmtFull(p.fecha)}${p.descripcion?' · '+p.descripcion:''}</div></div>`;});
+  else info.pagos.forEach(p=>{
+    const aj=esAjuste(p);
+    html+='<div class="pago-item"><div class="pago-monto"'+(aj?' style="color:#6d28d9"':'')+'>'+pagoMontoTxt(p)+(aj?' <span style="font-size:11px;font-weight:700">AJUSTE A FAVOR</span>':'')+'</div>'
+      +'<div class="pago-sub">'+fmtFull(p.fecha)+(p.descripcion?' · '+p.descripcion:'')+'</div></div>';
+  });
   html+='</div>';
   el.innerHTML=html;
 }
@@ -1886,7 +1912,7 @@ async function renderTecRanking(){
   const [rk, deudas] = await Promise.all([ buildRankings(inicioCicloRanking(),hoy,true), deudasPorTecnico() ]);
   const _yo=CU.tecnico_ref||null;
   const _cy=document.getElementById('t-rank-yo');
-  if(_cy) _cy.innerHTML=buildTecRankYo(rk.rankInd,deudas,_yo);   // v133 — tarjeta "tu puesto"
+  if(_cy) _cy.innerHTML=buildTecRankYo(rk.rankInd,deudas,_yo);   // v134 — tarjeta "tu puesto"
   document.getElementById('t-rank-cuad').innerHTML=buildRankHTML(rk.rankCuad,'cuad');
   document.getElementById('t-rank-ind').innerHTML=buildRankHTML(rk.rankInd,'ind',{yo:_yo, deudas:deudas});
 }
@@ -2014,7 +2040,7 @@ async function buildRankings(desde, hasta, usarHistorico){
   // Ranking individual POR PERSONA (key = nombre del técnico)
   TECS.forEach(t=>{
     const c=CUADRILLAS.find(x=>x.tec1===t||x.tec2===t);
-    // v133 — se guarda el DESGLOSE para poder explicarle al técnico de dónde sale su número
+    // v134 — se guarda el DESGLOSE para poder explicarle al técnico de dónde sale su número
     totInd[t]={nombre:t,cuad:c?c.nombre:'—',total:0,hist:0,anio:0,solo:0};
   });
   // Histórico ene/feb: solo "-2026" (el "-2025" está duplicado). Individual POR NOMBRE.
@@ -2879,10 +2905,12 @@ async function renderPagos(){
       <div class="card-title">Registrar pago</div>
       <div class="fg"><label>Cuadrilla</label><select id="pag-cuad" onchange="renderPagTecs()">${CUADRILLAS.map(c=>`<option value="${c.id}">${c.nombre}</option>`).join('')}</select></div>
       <div class="fg"><label>Técnico</label><select id="pag-tec"></select></div>
+      <div class="fg"><label>Tipo</label><select id="pag-tipo" onchange="pagTipoCambio()"><option value="pago">Pago (le entregás plata)</option><option value="ajuste">Ajuste a favor (trabajo no cargado)</option></select></div>
+      <div id="pag-hint" style="display:none;font-size:12px;color:#6d28d9;background:rgba(124,58,237,.07);border-radius:8px;padding:8px 10px;margin-bottom:8px;line-height:1.45">Baja la deuda sin tocar la producción ni el ranking. Escribí el monto en positivo: se guarda como ajuste.</div>
       <div class="fg"><label>Fecha</label><input type="date" id="pag-fecha"/></div>
       <div class="fg"><label>Monto ($)</label><input type="number" id="pag-monto" placeholder="Ej: 35000"/></div>
-      <div class="fg"><label>Descripción (opcional)</label><input type="text" id="pag-desc" placeholder="Extras semana del..."/></div>
-      <button class="btn btn-dark btn-full" onclick="guardarPago()">Registrar pago</button>
+      <div class="fg"><label id="pag-desc-lbl">Descripción (opcional)</label><input type="text" id="pag-desc" placeholder="Extras semana del..."/></div>
+      <button class="btn btn-dark btn-full" id="pag-btn" onclick="guardarPago()">Registrar pago</button>
       <p class="ok-msg" id="pag-ok"></p><p class="err-msg" id="pag-err"></p>
     </div>`;
   } else {
@@ -2891,7 +2919,7 @@ async function renderPagos(){
   el.innerHTML=`<div style="max-width:520px">${formHtml}</div>
     <div style="max-width:520px;margin-top:.75rem">
       <div class="card">
-        <div class="card-title">Últimos pagos registrados</div>
+        <div class="card-title">Últimos pagos y ajustes</div>
         <div id="pag-recientes"><div class="loading"><span class="spinner"></span></div></div>
       </div>
     </div>`;
@@ -2906,10 +2934,10 @@ async function renderPagos(){
       return`<div class="row">
         <div>
           <div style="font-size:14px;font-weight:600">${p.tecnico_nombre}</div>
-          <div style="font-size:12px;color:#64748b">${cuad?cuad.nombre:''} · ${fmtFull(p.fecha)}${p.descripcion?' · '+p.descripcion:''}</div>
+          <div style="font-size:12px;color:#64748b">${esAjuste(p)?'<b style="color:#6d28d9">AJUSTE</b> · ':''}${cuad?cuad.nombre:''} · ${fmtFull(p.fecha)}${p.descripcion?' · '+p.descripcion:''}</div>
         </div>
         <div style="display:flex;align-items:center;gap:8px">
-          <span style="font-size:15px;font-weight:700;color:#16a34a">${fmtPesos(p.monto)}</span>
+          <span style="font-size:15px;font-weight:700;white-space:nowrap;color:${esAjuste(p)?'#6d28d9':'#16a34a'}">${pagoMontoTxt(p)}</span>
           ${esJefe?`<button class="btn btn-sm btn-red" style="font-size:11px;padding:3px 7px" onclick="eliminarPago('${p.id}',null)">✕</button>`:''}
         </div>
       </div>`;
@@ -2917,18 +2945,30 @@ async function renderPagos(){
   }catch(e){}
 }
 
+function pagTipoCambio(){ // v134
+  const t=(document.getElementById('pag-tipo')||{value:'pago'}).value;
+  const h=document.getElementById('pag-hint'),b=document.getElementById('pag-btn'),d=document.getElementById('pag-desc');
+  if(!h||!b||!d)return;
+  const lb=document.getElementById('pag-desc-lbl');
+  if(t==='ajuste'){h.style.display='block';b.textContent='Registrar ajuste';d.placeholder='Motivo (obligatorio). Ej: fusiones SNAP y armado de LCP no cargados';if(lb)lb.textContent='Motivo del ajuste (obligatorio)';}
+  else{h.style.display='none';b.textContent='Registrar pago';d.placeholder='Extras semana del...';if(lb)lb.textContent='Descripción (opcional)';}
+}
 function renderPagTecs(){const c=document.getElementById('pag-cuad')?.value;if(!c)return;const el=document.getElementById('pag-tec');if(el)el.innerHTML=getTecs(c).map(t=>`<option>${t}</option>`).join('');}
 
 async function guardarPago(){
   if(CU.rol!=='jefe'){alert('Solo el jefe puede registrar pagos.');return;}
   const cuadId=document.getElementById('pag-cuad').value,tec=document.getElementById('pag-tec').value;
-  const fecha=document.getElementById('pag-fecha').value,monto=parseFloat(document.getElementById('pag-monto').value);
+  const fecha=document.getElementById('pag-fecha').value,montoRaw=parseFloat(document.getElementById('pag-monto').value);
   const desc=document.getElementById('pag-desc').value.trim();
-  if(!fecha||isNaN(monto)||monto<=0){document.getElementById('pag-err').textContent='Completá todos los campos.';return;}
+  const tipo=(document.getElementById('pag-tipo')||{value:'pago'}).value; // v134
+  if(!fecha||isNaN(montoRaw)||montoRaw<=0){document.getElementById('pag-err').textContent='Completá todos los campos (el monto va en positivo).';return;}
+  if(tipo==='ajuste'&&!desc){document.getElementById('pag-err').textContent='El ajuste necesita un motivo: queda a la vista del técnico.';return;}
+  document.getElementById('pag-err').textContent='';
+  const monto=tipo==='ajuste'?-Math.abs(montoRaw):montoRaw;
   try{
     await sbPost('pagos',{cuadrilla_id:cuadId,tecnico_nombre:tec,fecha,monto,descripcion:desc||null,created_by:CU.username});
-    await logAct('Pago',`${tec}·${fmtPesos(monto)}·${fecha}`,'pagos');
-    document.getElementById('pag-ok').textContent='Pago registrado ✓';setTimeout(()=>document.getElementById('pag-ok').textContent='',2500);
+    await logAct(tipo==='ajuste'?'Ajuste a favor':'Pago',tec+'·'+fmtPesos(Math.abs(monto))+'·'+fecha+(desc?'·'+desc:''),'pagos');
+    document.getElementById('pag-ok').textContent=(tipo==='ajuste'?'Ajuste registrado ✓':'Pago registrado ✓');setTimeout(()=>document.getElementById('pag-ok').textContent='',2500);
     document.getElementById('pag-monto').value='';document.getElementById('pag-desc').value='';
     renderPagos();
   }catch(e){document.getElementById('pag-err').textContent='Error: '+e.message;}
@@ -3035,7 +3075,8 @@ async function _renderHistorialMensual(){
         mesTotales[mk].equiv+=(d.efectivo-meta);
         mesTotales[mk].pesos+=d.semTotal;
       });
-      allRows.push({tec,cuad:cuad.nombre,cuadId:cuad.id,mesTotales,totalExtras:info.totalExtras,totalPagado:info.totalPagado,saldo:info.saldo});
+      const _spj=splitPagos(info.pagos); // v134
+      allRows.push({tec,cuad:cuad.nombre,cuadId:cuad.id,mesTotales,totalExtras:info.totalExtras,totalPagado:info.totalPagado,cobrado:_spj.cobrado,ajustado:_spj.ajustado,saldo:info.saldo});
     }
   }
   // Obtener todos los meses que aparecen
@@ -3136,7 +3177,7 @@ async function _renderHistorialMensual(){
       html+=`</div>
           <div style="font-size:12px;padding:8px;border-top:1px solid var(--border);color:#64748b">`;
       if(aFavor){
-        html+=`<span>A favor (le debés): <strong style="color:#16a34a">${fmtPesos(r.saldo)}</strong>${r.totalPagado>0?' · ya cobró '+fmtPesos(r.totalPagado):''}</span>`;
+        html+=`<span>A favor (le debés): <strong style="color:#16a34a">${fmtPesos(r.saldo)}</strong>${r.cobrado>0?' · ya cobró '+fmtPesos(r.cobrado):''}${r.ajustado>0?' · ajuste a favor '+fmtPesos(r.ajustado):''}</span>`;
       }else if(saldoInst<-0.05){
         html+=`<span>Debe en total: <strong style="color:#dc2626">${Math.abs(saldoInst).toFixed(1)} instalaciones</strong> (suma de los meses de arriba)</span>`;
       }else{
@@ -3259,11 +3300,11 @@ async function abrirSaldoTecDet(cuadId, tecFocus){
           <button class="btn btn-dark btn-full" onclick="abrirPagoRapidoAdm('${cuadId}','${tec}',${Math.abs(saldo)})">💸 Registrar pago a ${tec}</button>
         </div>`:''}
         ${info.pagos&&info.pagos.length?`<div style="margin-top:10px">
-          <div style="font-size:11px;font-weight:700;color:#5a7a9a;text-transform:uppercase;letter-spacing:.05em;margin-bottom:6px">🗑 Gestionar pagos</div>
-          ${info.pagos.map(p=>`<div style="display:flex;justify-content:space-between;align-items:center;padding:6px 10px;border-radius:8px;background:rgba(22,163,74,.05);margin-bottom:3px">
-            <span style="font-size:13px;color:#334155">${fmtFull(p.fecha)}${p.descripcion?' · '+p.descripcion:''}</span>
+          <div style="font-size:11px;font-weight:700;color:#5a7a9a;text-transform:uppercase;letter-spacing:.05em;margin-bottom:6px">🗑 Gestionar pagos y ajustes</div>
+          ${info.pagos.map(p=>`<div style="display:flex;justify-content:space-between;align-items:center;padding:6px 10px;border-radius:8px;background:${esAjuste(p)?'rgba(124,58,237,.06)':'rgba(22,163,74,.05)'};margin-bottom:3px">
+            <span style="font-size:13px;color:#334155">${esAjuste(p)?'<b style="color:#6d28d9">Ajuste</b> · ':''}${fmtFull(p.fecha)}${p.descripcion?' · '+p.descripcion:''}</span>
             <div style="display:flex;align-items:center;gap:8px">
-              <span style="font-size:13px;font-weight:700;color:#16a34a">- ${fmtPesos(p.monto)}</span>
+              <span style="font-size:13px;font-weight:700;white-space:nowrap;color:${esAjuste(p)?'#6d28d9':'#16a34a'}">${pagoMontoTxt(p)}</span>
               ${CU.rol==='jefe'?`<button class="btn btn-sm btn-red" style="font-size:11px;padding:3px 7px" onclick="eliminarPago('${p.id}','${cuadId}')">✕</button>`:''}
             </div>
           </div>`).join('')}
@@ -3327,11 +3368,11 @@ async function abrirDetallePagos(cuadId, tecFocus){
         <div style="font-size:11px;font-weight:700;color:#334155;margin-bottom:10px;letter-spacing:.03em">DESGLOSE COMPLETO</div>
         ${buildSaldoDetalle(info, precioUnit, meta)}
         ${info.pagos&&info.pagos.length?`<div style="margin-top:10px">
-          <div style="font-size:11px;font-weight:700;color:#5a7a9a;text-transform:uppercase;letter-spacing:.05em;margin-bottom:6px">🗑 Gestionar pagos</div>
-          ${info.pagos.map(p=>`<div style="display:flex;justify-content:space-between;align-items:center;padding:6px 10px;border-radius:8px;background:rgba(22,163,74,.05);margin-bottom:3px">
-            <span style="font-size:13px;color:#334155">${fmtFull(p.fecha)}${p.descripcion?' · '+p.descripcion:''}</span>
+          <div style="font-size:11px;font-weight:700;color:#5a7a9a;text-transform:uppercase;letter-spacing:.05em;margin-bottom:6px">🗑 Gestionar pagos y ajustes</div>
+          ${info.pagos.map(p=>`<div style="display:flex;justify-content:space-between;align-items:center;padding:6px 10px;border-radius:8px;background:${esAjuste(p)?'rgba(124,58,237,.06)':'rgba(22,163,74,.05)'};margin-bottom:3px">
+            <span style="font-size:13px;color:#334155">${esAjuste(p)?'<b style="color:#6d28d9">Ajuste</b> · ':''}${fmtFull(p.fecha)}${p.descripcion?' · '+p.descripcion:''}</span>
             <div style="display:flex;align-items:center;gap:8px">
-              <span style="font-size:13px;font-weight:700;color:#16a34a">- ${fmtPesos(p.monto)}</span>
+              <span style="font-size:13px;font-weight:700;white-space:nowrap;color:${esAjuste(p)?'#6d28d9':'#16a34a'}">${pagoMontoTxt(p)}</span>
               ${CU.rol==='jefe'?`<button class="btn btn-sm btn-red" style="font-size:11px;padding:3px 7px" onclick="eliminarPago('${p.id}','${cuadId}')">✕</button>`:''}
             </div>
           </div>`).join('')}
