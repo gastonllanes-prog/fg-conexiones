@@ -6,7 +6,7 @@
 <meta name="mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="theme-color" content="#111111"/>
-<title>FG Conexiones v134</title>
+<title>FG Conexiones v135</title>
 <style>
 :root{
   --bg:#f0f6ff;
@@ -381,7 +381,7 @@ tr:hover td{background:rgba(255,255,255,.02)}
       <p class="err-msg" id="l-err"></p>
       <button class="btn btn-dark btn-full" style="margin-top:.75rem" onclick="doLogin()"><span class="spinner" id="l-spin" style="display:none"></span>Ingresar</button>
     </div>
-    <div class="login-ver">FG Conexiones · v134</div>
+    <div class="login-ver">FG Conexiones · v135</div>
   </div>
 </div>
 
@@ -399,7 +399,7 @@ tr:hover td{background:rgba(255,255,255,.02)}
   <div class="sb-footer">
     <div class="sb-user" id="sb-nombre">—</div>
     <div class="sb-user-rol" id="sb-rol">—</div>
-    <div class="sb-ver">v134</div>
+    <div class="sb-ver">v135</div>
     <button class="sb-logout" onclick="logout()">Cerrar sesión</button>
   </div>
 </aside>
@@ -413,7 +413,7 @@ tr:hover td{background:rgba(255,255,255,.02)}
       <span></span><span></span><span></span>
     </button>
     <div id="mobile-title">FG Conexiones</div>
-    <div id="mobile-ver">v134</div>
+    <div id="mobile-ver">v135</div>
   </div>
 
   <!-- Page area - all content goes here -->
@@ -4107,8 +4107,14 @@ async function renderDashboard() {
           var cuadEn = cuadrillaDeTecEn(tec, d.fecha);
           if(!cuadEn) return;
           if(!porSemana[sem]) porSemana[sem] = {par:0, sol:0};
-          if((d.tipo==='vacaciones'||d.tipo==='licencia') && d.tecnico_nombre===tec)
+          // v135 - el dashboard tenia la regla VIEJA: cualquier dia de licencia pisaba la semana a 30.
+          //   v127 decidio que la licencia suma +5 por dia habil y NO pisa lo trabajado (eqLicDia).
+          //   Por eso el panel del jefe mostraba una deuda menor que el modulo de Saldos y la app
+          //   del tecnico (caso Pablo Benitez: 25.7 aca vs 33.0 alla). Ahora los tres coinciden.
+          if(d.tipo==='vacaciones' && d.tecnico_nombre===tec)
             porSemana[sem].par = meta;
+          else if(d.tipo==='licencia' && d.tecnico_nombre===tec)
+            porSemana[sem].par += eqLicDia(d.fecha);
           else if(d.tipo==='certificado' && d.tecnico_nombre===tec)
             porSemana[sem].par += 5;
           else if(d.tipo==='feriado' && (!d.cuadrilla_id||d.cuadrilla_id===cuadEn))
